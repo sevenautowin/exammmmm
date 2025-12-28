@@ -36,7 +36,8 @@ class LongArticleAgent:
         print(f"📋 正在规划主题: {self.topic}...")
         
         # TODO: 编写 Prompt 让模型生成纯 JSON 列表
-        prompt = f"请为主题《{self.topic}》生成一个包含3个章节的大纲..."
+        prompt = f"""请为主题《{self.topic}》生成一个包含3个章节的大纲，要求：
+返回纯JSON数组格式，无任何多余文字，标题简洁适配每章100字左右的撰写篇幅。"""
         
         try:
             response = client.chat.completions.create(
@@ -52,16 +53,23 @@ class LongArticleAgent:
             
             # TODO: 解析返回的 JSON 内容到 self.outline
             data = json.loads(content)
+            self.outline = []
             
             # 简单的容错逻辑示例（候选人需要完善）
             if isinstance(data, list):
-                self.outline = data
+                for item in data:
+                    if isinstance(item, str):
+                        self.outline.append(item)
+                    elif isinstance(item, dict) and 'chapter' in item:
+                        self.outline.append(item['chapter'])
             elif isinstance(data, dict):
-                for key, value in data.items():
-                    if isinstance(value, list):
-                        self.outline = value
-                        break
-            
+                for val in data.values():
+                    if isinstance(val, list):
+                        for item in val:
+                            if isinstance(item, str):
+                                self.outline.append(item)
+                            elif isinstance(item, dict) and 'chapter' in item:
+                                self.outline.append(item['chapter'])
             if not self.outline:
                 raise ValueError("未找到有效的大纲列表")
 
@@ -94,6 +102,7 @@ class LongArticleAgent:
             要求：
             1. 内容充实，字数约 300 字。
             2. 必须承接【前情提要】的逻辑，不要重复。
+            3.硬性要求：正文内容严格控制在【280-320字】，共计约300字，段落清晰、论述完整、语句通顺，纯书面正式文风，内容承接前文逻辑且无重复，只输出正文内容，无需额外标题和多余标点。
             """
             
             try:
@@ -107,7 +116,7 @@ class LongArticleAgent:
                 
                 # TODO: 更新 Context (核心考察点)
                 # 简单策略：截取最后 200 字
-                previous_summary = content[-200:]
+                previous_summary = f"已撰写《{self.topic}》章节「{chapter}」，核心内容：{content[-220:].strip()}"
                 
             except Exception as e:
                 print(f"⚠️ 章节 {chapter} 生成失败: {e}")
